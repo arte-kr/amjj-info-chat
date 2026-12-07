@@ -28,6 +28,10 @@
   header button{background:none; border:none; color:var(--sub); font-size:13px; cursor:pointer;}
   #account-bar{display:flex; align-items:center; gap:10px;}
   #account-id{font-size:13px; color:var(--sub);}
+  #btn-clear{
+    background:none; border:none; color:var(--sub); cursor:pointer;
+    display:flex; align-items:center; padding:2px;
+  }
 
   /* 로그인/회원가입 화면 */
   #auth-view{
@@ -75,6 +79,12 @@
   <h1>AMJJ-Information</h1>
   <span id="account-bar" style="display:none;">
     <span id="account-id"></span>
+    <button id="btn-clear" title="오늘 대화 지우기">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 20H8.5l-4.2-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L11.5 20"></path>
+        <line x1="12" y1="13" x2="18" y2="19"></line>
+      </svg>
+    </button>
     <button id="btn-logout">로그아웃</button>
   </span>
 </header>
@@ -185,6 +195,7 @@ async function login() {
 }
 
 async function logout() {
+  if (!confirm("로그아웃 하시겠어요?")) return;
   if (realtimeChannel) sb.removeChannel(realtimeChannel);
   await sb.auth.signOut();
   chatView.style.display = "none";
@@ -194,6 +205,20 @@ async function logout() {
   messagesEl.innerHTML = "";
   renderedIds.clear();
   currentUserId = null;
+}
+
+async function clearTodayChat() {
+  if (!confirm("오늘 대화 내역을 전부 지울까요? 되돌릴 수 없습니다.")) return;
+  const 오늘_자정 = new Date();
+  오늘_자정.setHours(0, 0, 0, 0);
+  const { error } = await sb
+    .from("questions")
+    .delete()
+    .eq("user_id", currentUserId)
+    .gte("created_at", 오늘_자정.toISOString());
+  if (error) { alert("삭제 실패: " + error.message); return; }
+  messagesEl.innerHTML = "";
+  renderedIds.clear();
 }
 
 function addBubble(text, who, pending, rowId) {
@@ -286,6 +311,7 @@ async function sendQuestion() {
 document.getElementById("btn-signup").addEventListener("click", signup);
 document.getElementById("btn-login").addEventListener("click", login);
 document.getElementById("btn-logout").addEventListener("click", logout);
+document.getElementById("btn-clear").addEventListener("click", clearTodayChat);
 document.getElementById("btn-send").addEventListener("click", sendQuestion);
 qText.addEventListener("keydown", (e) => { if (e.key === "Enter") sendQuestion(); });
 
