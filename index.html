@@ -169,6 +169,27 @@ const qText = document.getElementById("q-text");
 let currentUserId = null;
 let realtimeChannel = null;
 const renderedIds = new Set();
+const pendingTimers = new Map(); // row.id -> setInterval id (답변 준비 중 경과시간 표시용)
+
+function _두자리(n) { return String(n).padStart(2, "0"); }
+
+function startPendingTimer(rowId, createdAt, el) {
+  const 시작 = new Date(createdAt).getTime();
+  const 갱신 = () => {
+    const 경과초 = Math.max(0, Math.round((Date.now() - 시작) / 1000));
+    const 시 = Math.floor(경과초 / 3600);
+    const 분 = Math.floor((경과초 % 3600) / 60);
+    const 초 = 경과초 % 60;
+    el.textContent = `답변을 준비 중입니다… ${_두자리(시)}:${_두자리(분)}:${_두자리(초)}`;
+  };
+  갱신();
+  pendingTimers.set(rowId, setInterval(갱신, 1000));
+}
+
+function stopPendingTimer(rowId) {
+  const id = pendingTimers.get(rowId);
+  if (id) { clearInterval(id); pendingTimers.delete(rowId); }
+}
 
 function showAuthError(err) {
   const map = {
@@ -226,14 +247,38 @@ async function clearTodayChat() {
   renderedIds.clear();
 }
 
+function _html이스케이프(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** 슬랙식 *굵게* 표시(예: *[제목]*)를 실제 굵게(<b>)로 바꾼다. 원문은 먼저
+ *  이스케이프해서 안전하게 처리한다(innerHTML에 그대로 꽂지 않음). */
+function _봇텍스트_렌더(text) {
+  return _html이스케이프(text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+}
+
 function addBubble(text, who, pending, rowId) {
   const div = document.createElement("div");
   div.className = "msg " + who + (pending ? " pending" : "");
-  div.textContent = text;
+  if (who === "bot") {
+    div.innerHTML = _봇텍스트_렌더(text);
+  } else {
+    div.textContent = text;
+  }
   if (rowId) div.dataset.rowId = rowId;
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
+}
+
+/** 질문 접수~답변 완료까지 걸린 총 시간을 "⏱ 00:00:24" 형태로 만든다. */
+function _소요시간_표시(row) {
+  if (!row.answered_at) return "";
+  const 초 = Math.max(0, Math.round((new Date(row.answered_at) - new Date(row.created_at)) / 1000));
+  const 시 = Math.floor(초 / 3600);
+  const 분 = Math.floor((초 % 3600) / 60);
+  const 남은초 = 초 % 60;
+  return `⏱ ${_두자리(시)}:${_두자리(분)}:${_두자리(남은초)}\n\n`;
 }
 
 function renderRow(row) {
@@ -241,9 +286,11 @@ function renderRow(row) {
     renderedIds.add(row.id);
     addBubble(row.question_text, "me", false, row.id).dataset.kind = "question";
     if (row.answer_text) {
-      addBubble(row.answer_text, "bot", false, row.id).dataset.kind = "answer";
+      addBubble(_소요시간_표시(row) + row.answer_text, "bot", false, row.id).dataset.kind = "answer";
     } else {
-      addBubble("답변을 준비 중입니다…", "bot", true, row.id).dataset.kind = "pending-answer";
+      const el = addBubble("답변을 준비 중입니다…", "bot", true, row.id);
+      el.dataset.kind = "pending-answer";
+      startPendingTimer(row.id, row.created_at, el);
     }
     return;
   }
@@ -251,7 +298,8 @@ function renderRow(row) {
   if (row.answer_text) {
     const pendingEl = messagesEl.querySelector(`[data-row-id="${row.id}"][data-kind="pending-answer"]`);
     if (pendingEl) {
-      pendingEl.textContent = row.answer_text;
+      stopPendingTimer(row.id);
+      pendingEl.innerHTML = _봇텍스트_렌더(_소요시간_표시(row) + row.answer_text);
       pendingEl.className = "msg bot";
       pendingEl.dataset.kind = "answer";
       messagesEl.scrollTop = messagesEl.scrollHeight;
