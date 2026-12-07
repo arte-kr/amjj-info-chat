@@ -57,6 +57,10 @@
     margin:12px 16px 0; padding:12px 14px; background:#eef3ff; border:1px solid #d7e3ff;
     border-radius:12px; font-size:13px; line-height:1.6; color:#333;
   }
+  #presence-bar{
+    padding:6px 16px; font-size:12px; color:var(--sub); background:#fafafa;
+    border-bottom:1px solid #eee;
+  }
   #intro-banner .muted{color:var(--sub); font-size:12px;}
   .msg{max-width:78%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
   .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
@@ -93,6 +97,7 @@
     </button>
   </span>
 </header>
+<div id="presence-bar" style="display:none;"></div>
 
 <div id="auth-view">
   <div class="box">
@@ -168,6 +173,7 @@ const qText = document.getElementById("q-text");
 
 let currentUserId = null;
 let realtimeChannel = null;
+let presenceChannel = null;
 const renderedIds = new Set();
 const pendingTimers = new Map(); // row.id -> setInterval id (답변 준비 중 경과시간 표시용)
 
@@ -223,10 +229,12 @@ async function login() {
 async function logout() {
   if (!confirm("로그아웃 하시겠어요?")) return;
   if (realtimeChannel) sb.removeChannel(realtimeChannel);
+  if (presenceChannel) { await presenceChannel.untrack(); sb.removeChannel(presenceChannel); presenceChannel = null; }
   await sb.auth.signOut();
   chatView.style.display = "none";
   document.getElementById("account-bar").style.display = "none";
   document.getElementById("account-id").textContent = "";
+  document.getElementById("presence-bar").style.display = "none";
   authView.style.display = "flex";
   messagesEl.innerHTML = "";
   renderedIds.clear();
@@ -323,6 +331,28 @@ async function loadHistory() {
   data.forEach(renderRow);
 }
 
+function renderPresence() {
+  if (!presenceChannel) return;
+  const state = presenceChannel.presenceState();
+  const names = Object.values(state).map((arr) => arr[0]?.name).filter(Boolean);
+  const bar = document.getElementById("presence-bar");
+  if (names.length === 0) {
+    bar.style.display = "none";
+    return;
+  }
+  bar.style.display = "block";
+  bar.textContent = `현재 접속: ${names.length}명 (${names.join(", ")})`;
+}
+
+function subscribePresence(displayName) {
+  presenceChannel = sb.channel("amjj-info-presence", {
+    config: { presence: { key: currentUserId } },
+  });
+  presenceChannel.on("presence", { event: "sync" }, renderPresence).subscribe(async (status) => {
+    if (status === "SUBSCRIBED") await presenceChannel.track({ name: displayName });
+  });
+}
+
 function subscribeRealtime(session) {
   sb.realtime.setAuth(session.access_token);
   realtimeChannel = sb
@@ -344,10 +374,12 @@ async function enterChat() {
   authView.style.display = "none";
   chatView.style.display = "flex";
   document.getElementById("account-bar").style.display = "flex";
-  document.getElementById("account-id").textContent = emailToId(data.user.email);
+  const 내이름 = emailToId(data.user.email);
+  document.getElementById("account-id").textContent = 내이름;
   await loadHistory();
   const { data: sessionData } = await sb.auth.getSession();
   subscribeRealtime(sessionData.session);
+  subscribePresence(내이름);
 }
 
 async function sendQuestion() {
