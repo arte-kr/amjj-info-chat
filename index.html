@@ -20,6 +20,8 @@
   }
   header h1{font-size:16px; margin:0;}
   header button{background:none; border:none; color:var(--sub); font-size:13px; cursor:pointer;}
+  #account-bar{display:flex; align-items:center; gap:10px;}
+  #account-id{font-size:13px; color:var(--sub);}
 
   /* 로그인/회원가입 화면 */
   #auth-view{
@@ -42,6 +44,10 @@
   /* 채팅 화면 */
   #chat-view{flex:1; display:none; flex-direction:column; overflow:hidden;}
   #messages{flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px;}
+  #intro-banner{
+    margin:12px 16px 0; padding:12px 14px; background:#eef3ff; border:1px solid #d7e3ff;
+    border-radius:12px; font-size:13px; line-height:1.6; color:#333;
+  }
   .msg{max-width:78%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
   .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
   .msg.bot{align-self:flex-start; background:var(--bubble-bot); border:1px solid #e5e5e5; border-bottom-left-radius:4px;}
@@ -61,7 +67,10 @@
 
 <header>
   <h1>AMJJ-Information</h1>
-  <button id="btn-logout" style="display:none;">로그아웃</button>
+  <span id="account-bar" style="display:none;">
+    <span id="account-id"></span>
+    <button id="btn-logout">로그아웃</button>
+  </span>
 </header>
 
 <div id="auth-view">
@@ -79,6 +88,11 @@
 </div>
 
 <div id="chat-view">
+  <div id="intro-banner">
+    👋 <b>AMJJ-Information</b>입니다.<br>
+    전시 요금·이벤트, 제휴업체 할인, 단체예약 현황을 조회해 드립니다.<br>
+    궁금하신 내용을 편하게 질문해 주세요.
+  </div>
   <div id="messages"></div>
   <div id="input-bar">
     <button id="btn-mic" title="마이크로 질문하기">🎤</button>
@@ -100,6 +114,18 @@ function idToEmail(id) {
   const bytes = new TextEncoder().encode(id.trim());
   const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
   return `u${hex}@amjj.local`;
+}
+
+/** idToEmail의 역변환 — 로그인된 계정의 이메일(u<16진수>@amjj.local)에서
+ *  원래 사용자가 쳤던 아이디를 복원한다(헤더에 "본인 아이디" 표시용). */
+function emailToId(email) {
+  try {
+    const hex = email.replace(/^u/, "").replace(/@amjj\.local$/, "");
+    const bytes = new Uint8Array(hex.match(/.{1,2}/g).map((h) => parseInt(h, 16)));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return email;
+  }
 }
 
 const authView = document.getElementById("auth-view");
@@ -145,7 +171,8 @@ async function logout() {
   if (realtimeChannel) sb.removeChannel(realtimeChannel);
   await sb.auth.signOut();
   chatView.style.display = "none";
-  document.getElementById("btn-logout").style.display = "none";
+  document.getElementById("account-bar").style.display = "none";
+  document.getElementById("account-id").textContent = "";
   authView.style.display = "flex";
   messagesEl.innerHTML = "";
   renderedIds.clear();
@@ -215,7 +242,8 @@ async function enterChat() {
   currentUserId = data.user.id;
   authView.style.display = "none";
   chatView.style.display = "flex";
-  document.getElementById("btn-logout").style.display = "inline";
+  document.getElementById("account-bar").style.display = "flex";
+  document.getElementById("account-id").textContent = emailToId(data.user.email);
   await loadHistory();
   const { data: sessionData } = await sb.auth.getSession();
   subscribeRealtime(sessionData.session);
