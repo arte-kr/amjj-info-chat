@@ -368,7 +368,11 @@ function 가격FAQ_렌더(item){
   if(item.연동이벤트){
     const ev = EVENTS.find(e=>e.이름.replace(/\s+/g,'')===item.연동이벤트.replace(/\s+/g,''));
     if(ev && 이벤트진행중(ev, todayMD())){
-      줄들.push(`• [진행중 이벤트] ${ev.줄[0].replace('• ','')}`);
+      const 기간줄 = ev.줄.find(l => l.includes('기간 :'));
+      const 기간텍스트 = 기간줄 ? 기간줄.replace('• 기간 : ','').replace(/\s/g,'') : '';
+      const 혜택줄들 = ev.줄.filter(l => !l.includes('기간 :')).map(l=>l.replace('• ',''));
+      const 머리 = 기간텍스트 ? `[진행중 이벤트 - ${기간텍스트}]` : '[진행중 이벤트]';
+      줄들.push(`• ${머리} ${혜택줄들.join(', ')}`);
     }
   }
   return 줄들.join('\n');
