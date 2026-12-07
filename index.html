@@ -25,6 +25,7 @@
     display:flex; justify-content:space-between; align-items:center;
   }
   header h1{font-size:16px; margin:0;}
+  #title-block{min-width:0;}
   #account-bar{display:flex; align-items:center; gap:16px;}
   #account-id{font-size:13px; color:var(--sub);}
   #btn-clear, #btn-logout{
@@ -57,10 +58,7 @@
     margin:12px 16px 0; padding:12px 14px; background:#eef3ff; border:1px solid #d7e3ff;
     border-radius:12px; font-size:13px; line-height:1.6; color:#333;
   }
-  #presence-bar{
-    padding:6px 16px; font-size:12px; color:var(--sub); background:#fafafa;
-    border-bottom:1px solid #eee;
-  }
+  #presence-count{display:block; font-size:11px; font-weight:normal; color:var(--sub);}
   #intro-banner .muted{color:var(--sub); font-size:12px;}
   .msg{max-width:78%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
   .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
@@ -79,7 +77,10 @@
 <body>
 
 <header>
-  <h1>AMJJ-Information</h1>
+  <div id="title-block">
+    <h1>AMJJ-Information</h1>
+    <span id="presence-count">현재 사용자 0명</span>
+  </div>
   <span id="account-bar" style="display:none;">
     <span id="account-id"></span>
     <button id="btn-clear" title="오늘 대화 지우기">
@@ -97,7 +98,6 @@
     </button>
   </span>
 </header>
-<div id="presence-bar" style="display:none;"></div>
 
 <div id="auth-view">
   <div class="box">
@@ -117,7 +117,8 @@
   <div id="intro-banner">
     👋 <b>AMJJ-Information</b>입니다.<br>
     전시 요금·이벤트, 제휴업체 할인, 단체예약 현황을 조회해 드립니다.<br>
-    궁금하신 내용을 편하게 질문해 주세요. <span class="muted">(해당 대화는 매일 자정 초기화 됩니다)</span>
+    궁금하신 내용을 편하게 질문해 주세요. <span class="muted">(해당 대화는 매일 자정 초기화 됩니다)</span><br>
+    <span class="muted">가능하면 한 번에 한 질문씩 올리고 답변을 받은 뒤 다음 질문을 올려주세요 — 여러 질문이 한꺼번에 몰리면 전체적으로 느려질 수 있습니다.</span>
   </div>
   <div id="messages"></div>
   <div id="input-bar">
@@ -234,7 +235,7 @@ async function logout() {
   chatView.style.display = "none";
   document.getElementById("account-bar").style.display = "none";
   document.getElementById("account-id").textContent = "";
-  document.getElementById("presence-bar").style.display = "none";
+  document.getElementById("presence-count").textContent = "현재 사용자 0명";
   authView.style.display = "flex";
   messagesEl.innerHTML = "";
   renderedIds.clear();
@@ -335,13 +336,9 @@ function renderPresence() {
   if (!presenceChannel) return;
   const state = presenceChannel.presenceState();
   const names = Object.values(state).map((arr) => arr[0]?.name).filter(Boolean);
-  const bar = document.getElementById("presence-bar");
-  if (names.length === 0) {
-    bar.style.display = "none";
-    return;
-  }
-  bar.style.display = "block";
-  bar.textContent = `현재 접속: ${names.length}명 (${names.join(", ")})`;
+  const el = document.getElementById("presence-count");
+  el.textContent = `현재 사용자 ${names.length}명`;
+  el.title = names.join(", "); // 마우스 올리면 누가 접속해 있는지 보임
 }
 
 function subscribePresence(displayName) {
