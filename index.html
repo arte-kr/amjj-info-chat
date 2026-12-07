@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AMJJ-INFO 채팅</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --bubble-me:#ffe066; --bubble-bot:#ffffff; --text:#222;
+    --sub:#888; --accent:#4a7dff; --danger:#e05555;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column;
+  }
+  header{
+    background:#fff; padding:14px 16px; border-bottom:1px solid #e5e5e5;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  header h1{font-size:16px; margin:0;}
+  header button{background:none; border:none; color:var(--sub); font-size:13px; cursor:pointer;}
+
+  /* 로그인/회원가입 화면 */
+  #auth-view{
+    flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:24px;
+  }
+  #auth-view .box{width:100%; max-width:320px;}
+  #auth-view h2{font-size:18px; margin-bottom:4px;}
+  #auth-view p.desc{font-size:13px; color:var(--sub); margin-bottom:20px;}
+  #auth-view input{
+    width:100%; padding:12px 14px; margin-bottom:10px; border:1px solid #ddd; border-radius:10px; font-size:15px;
+  }
+  #auth-view .row{display:flex; gap:8px;}
+  #auth-view button{
+    flex:1; padding:12px; border:none; border-radius:10px; font-size:15px; cursor:pointer; margin-top:4px;
+  }
+  #btn-login{background:var(--accent); color:#fff;}
+  #btn-signup{background:#eee; color:#333;}
+  #auth-msg{font-size:13px; color:var(--danger); margin-top:10px; min-height:18px;}
+
+  /* 채팅 화면 */
+  #chat-view{flex:1; display:none; flex-direction:column; overflow:hidden;}
+  #messages{flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px;}
+  .msg{max-width:78%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
+  .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
+  .msg.bot{align-self:flex-start; background:var(--bubble-bot); border:1px solid #e5e5e5; border-bottom-left-radius:4px;}
+  .msg.pending{color:var(--sub); font-style:italic;}
+
+  #input-bar{display:flex; gap:8px; padding:10px; background:#fff; border-top:1px solid #e5e5e5;}
+  #q-text{flex:1; padding:12px 14px; border:1px solid #ddd; border-radius:20px; font-size:15px;}
+  #btn-mic, #btn-send{
+    border:none; border-radius:50%; width:44px; height:44px; font-size:18px; cursor:pointer; flex:none;
+  }
+  #btn-mic{background:#eee;}
+  #btn-mic.listening{background:var(--danger); color:#fff;}
+  #btn-send{background:var(--accent); color:#fff;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AMJJ-INFO 채팅</h1>
+  <button id="btn-logout" style="display:none;">로그아웃</button>
+</header>
+
+<div id="auth-view">
+  <div class="box">
+    <h2>로그인 / 가입</h2>
+    <p class="desc">아이디와 비밀번호는 원하시는 대로 자유롭게 정하시면 됩니다. 본인만 보는 채팅창을 구분하기 위한 용도입니다.</p>
+    <input id="f-id" placeholder="아이디 (한글/영어 모두 가능)" autocomplete="username">
+    <input id="f-pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <div class="row">
+      <button id="btn-login">로그인</button>
+      <button id="btn-signup">회원가입</button>
+    </div>
+    <div id="auth-msg"></div>
+  </div>
+</div>
+
+<div id="chat-view">
+  <div id="messages"></div>
+  <div id="input-bar">
+    <button id="btn-mic" title="마이크로 질문하기">🎤</button>
+    <input id="q-text" placeholder="질문을 입력하세요">
+    <button id="btn-send" title="보내기">➤</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL = "https://anvhxphtqjxwesivlvlf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Mcw3nTuGb6mqYExy26g4Cw_5CIWj2sA";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/** 사용자가 입력한 자유 형식 아이디를 가짜(실제로 메일이 가지 않는) 이메일로 바꾼다.
+ *  같은 아이디는 항상 같은 결과가 나와야 로그인이 맞물린다 — UTF-8 바이트를 16진수로
+ *  그대로 펼쳐써서 이메일 형식(영문/숫자만 허용)에 맞추는 단순 변환이다. */
+function idToEmail(id) {
+  const bytes = new TextEncoder().encode(id.trim());
+  const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  return `u${hex}@amjj.local`;
+}
+
+const authView = document.getElementById("auth-view");
+const chatView = document.getElementById("chat-view");
+const authMsg = document.getElementById("auth-msg");
+const messagesEl = document.getElementById("messages");
+const qText = document.getElementById("q-text");
+
+let currentUserId = null;
+let realtimeChannel = null;
+const renderedIds = new Set();
+
+function showAuthError(err) {
+  const map = {
+    "invalid_credentials": "아이디 또는 비밀번호가 올바르지 않습니다.",
+    "user_already_exists": "이미 사용 중인 아이디입니다. 로그인해 주세요.",
+    "weak_password": "비밀번호는 최소 6자 이상이어야 합니다.",
+  };
+  authMsg.textContent = map[err?.code] || err?.message || "문제가 발생했습니다.";
+}
+
+async function signup() {
+  const id = document.getElementById("f-id").value;
+  const pw = document.getElementById("f-pw").value;
+  authMsg.textContent = "";
+  if (!id.trim() || !pw) { authMsg.textContent = "아이디와 비밀번호를 입력하세요."; return; }
+  const { error } = await sb.auth.signUp({ email: idToEmail(id), password: pw });
+  if (error) { showAuthError(error); return; }
+  await enterChat();
+}
+
+async function login() {
+  const id = document.getElementById("f-id").value;
+  const pw = document.getElementById("f-pw").value;
+  authMsg.textContent = "";
+  if (!id.trim() || !pw) { authMsg.textContent = "아이디와 비밀번호를 입력하세요."; return; }
+  const { error } = await sb.auth.signInWithPassword({ email: idToEmail(id), password: pw });
+  if (error) { showAuthError(error); return; }
+  await enterChat();
+}
+
+async function logout() {
+  if (realtimeChannel) sb.removeChannel(realtimeChannel);
+  await sb.auth.signOut();
+  chatView.style.display = "none";
+  document.getElementById("btn-logout").style.display = "none";
+  authView.style.display = "flex";
+  messagesEl.innerHTML = "";
+  renderedIds.clear();
+  currentUserId = null;
+}
+
+function addBubble(text, who, pending, rowId) {
+  const div = document.createElement("div");
+  div.className = "msg " + who + (pending ? " pending" : "");
+  div.textContent = text;
+  if (rowId) div.dataset.rowId = rowId;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function renderRow(row) {
+  if (!renderedIds.has(row.id)) {
+    renderedIds.add(row.id);
+    addBubble(row.question_text, "me", false, row.id).dataset.kind = "question";
+    if (row.answer_text) {
+      addBubble(row.answer_text, "bot", false, row.id).dataset.kind = "answer";
+    } else {
+      addBubble("답변을 준비 중입니다…", "bot", true, row.id).dataset.kind = "pending-answer";
+    }
+    return;
+  }
+  // 이미 그려진 줄 — 답이 새로 도착했으면 "준비 중" 말풍선을 실제 답변으로 바꿔치기
+  if (row.answer_text) {
+    const pendingEl = messagesEl.querySelector(`[data-row-id="${row.id}"][data-kind="pending-answer"]`);
+    if (pendingEl) {
+      pendingEl.textContent = row.answer_text;
+      pendingEl.className = "msg bot";
+      pendingEl.dataset.kind = "answer";
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  }
+}
+
+async function loadHistory() {
+  const { data, error } = await sb
+    .from("questions")
+    .select("*")
+    .eq("user_id", currentUserId)
+    .order("created_at", { ascending: true });
+  if (error) { console.error(error); return; }
+  data.forEach(renderRow);
+}
+
+function subscribeRealtime(session) {
+  sb.realtime.setAuth(session.access_token);
+  realtimeChannel = sb
+    .channel("questions-" + currentUserId)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "questions", filter: `user_id=eq.${currentUserId}` },
+      (payload) => {
+        if (payload.new) renderRow(payload.new);
+      }
+    )
+    .subscribe();
+}
+
+async function enterChat() {
+  const { data } = await sb.auth.getUser();
+  if (!data?.user) return;
+  currentUserId = data.user.id;
+  authView.style.display = "none";
+  chatView.style.display = "flex";
+  document.getElementById("btn-logout").style.display = "inline";
+  await loadHistory();
+  const { data: sessionData } = await sb.auth.getSession();
+  subscribeRealtime(sessionData.session);
+}
+
+async function sendQuestion() {
+  const text = qText.value.trim();
+  if (!text || !currentUserId) return;
+  qText.value = "";
+  const { error } = await sb.from("questions").insert({
+    user_id: currentUserId,
+    question_text: text,
+  });
+  if (error) { alert("전송 실패: " + error.message); }
+}
+
+document.getElementById("btn-signup").addEventListener("click", signup);
+document.getElementById("btn-login").addEventListener("click", login);
+document.getElementById("btn-logout").addEventListener("click", logout);
+document.getElementById("btn-send").addEventListener("click", sendQuestion);
+qText.addEventListener("keydown", (e) => { if (e.key === "Enter") sendQuestion(); });
+
+/* 마이크 음성 인식 (Web Speech API) — 클로드와 무관, 브라우저가 직접 처리 */
+const micBtn = document.getElementById("btn-mic");
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) {
+  micBtn.style.display = "none";
+} else {
+  const recog = new SR();
+  recog.lang = "ko-KR";
+  recog.continuous = false;
+  recog.interimResults = true;
+  let listening = false;
+
+  recog.onresult = (e) => {
+    let text = "";
+    for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+    qText.value = text;
+  };
+  recog.onend = () => { listening = false; micBtn.classList.remove("listening"); };
+  recog.onerror = () => { listening = false; micBtn.classList.remove("listening"); };
+
+  micBtn.addEventListener("click", () => {
+    if (listening) { recog.stop(); return; }
+    listening = true;
+    micBtn.classList.add("listening");
+    recog.start();
+  });
+}
+
+/* 이미 로그인된 세션이 남아있으면 바로 채팅창으로 */
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data?.session) await enterChat();
+})();
+</script>
+</body>
+</html>
