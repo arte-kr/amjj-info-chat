@@ -60,10 +60,29 @@
   }
   #presence-count{display:block; font-size:11px; font-weight:normal; color:var(--sub);}
   #intro-banner .muted{color:var(--sub); font-size:12px;}
-  .msg{max-width:78%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
-  .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
-  .msg.bot{align-self:flex-start; background:var(--bubble-bot); border:1px solid #e5e5e5; border-bottom-left-radius:4px;}
+  .msg-row{display:flex; align-items:flex-end; gap:6px;}
+  .msg-row.me{justify-content:flex-end;}
+  .msg-row.bot{justify-content:flex-start;}
+  .avatar{width:28px; height:28px; border-radius:50%; flex:none; object-fit:cover; background:#ddd;}
+  .avatar.me{background:var(--accent); display:flex; align-items:center; justify-content:center; color:#fff;}
+  .avatar.me svg{width:60%; height:60%;}
+  .msg-col{display:flex; flex-direction:column; max-width:78%;}
+  .msg-col.me{align-items:flex-end;}
+  .msg-col.bot{align-items:flex-start;}
+  .msg-time{font-size:10px; color:var(--sub); margin:0 4px 2px;}
+  .msg{padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
+  .msg.me{background:var(--bubble-me); border-bottom-right-radius:4px;}
+  .msg.bot{background:var(--bubble-bot); border:1px solid #e5e5e5; border-bottom-left-radius:4px;}
   .msg.pending{color:var(--sub); font-style:italic;}
+
+  #chat-view{position:relative;}
+  #btn-scroll-bottom{
+    display:none; position:absolute; left:50%; bottom:74px; transform:translateX(-50%);
+    width:36px; height:36px; border-radius:50%; border:1px solid #e5e5e5; background:#fff;
+    color:var(--sub); cursor:pointer; align-items:center; justify-content:center;
+    box-shadow:0 2px 6px rgba(0,0,0,.12); z-index:5;
+  }
+  #btn-scroll-bottom.show{display:flex;}
 
   #input-bar{display:flex; gap:8px; padding:10px; background:#fff; border-top:1px solid #e5e5e5;}
   #q-text{flex:1; padding:12px 14px; border:1px solid #ddd; border-radius:20px; font-size:15px;}
@@ -121,6 +140,11 @@
     <span class="muted">간단한 질문은 바로 답변합니다. 복잡한 질문은 시간이 소요될 수 있습니다.</span>
   </div>
   <div id="messages"></div>
+  <button id="btn-scroll-bottom" title="맨 아래로">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </button>
   <div id="input-bar">
     <button id="btn-mic" title="마이크로 질문하기">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -529,6 +553,7 @@ const authView = document.getElementById("auth-view");
 const chatView = document.getElementById("chat-view");
 const authMsg = document.getElementById("auth-msg");
 const messagesEl = document.getElementById("messages");
+const scrollBottomBtn = document.getElementById("btn-scroll-bottom");
 const qText = document.getElementById("q-text");
 
 let currentUserId = null;
@@ -602,14 +627,14 @@ async function logout() {
 }
 
 async function clearTodayChat() {
-  if (!confirm("오늘 대화 내역을 전부 지울까요? 되돌릴 수 없습니다.")) return;
+  // 자정 지나면 자연히 안 보이게 되는 것과 같은 개념 — 그걸 기다리지 않고 지금
+  // 바로 "숨김" 처리한다. 실제로 지우진 않는다(운영 점검·Akko 검토용 기록은
+  // 그대로 남아야 해서, 2026-12-08 확정 — 전에는 완전 삭제라 Akko가 보기 전에
+  // 미확인 질문이 통째로 사라질 수 있던 문제가 있었다).
+  if (!confirm("오늘 대화 내역을 화면에서 지울까요? 되돌릴 수 없습니다.")) return;
   const 오늘_자정 = new Date();
   오늘_자정.setHours(0, 0, 0, 0);
-  const { error } = await sb
-    .from("questions")
-    .delete()
-    .eq("user_id", currentUserId)
-    .gte("created_at", 오늘_자정.toISOString());
+  const { error } = await sb.rpc("hide_my_questions_since", { cutoff: 오늘_자정.toISOString() });
   if (error) { alert("삭제 실패: " + error.message); return; }
   messagesEl.innerHTML = "";
   renderedIds.clear();
@@ -625,7 +650,45 @@ function _봇텍스트_렌더(text) {
   return _html이스케이프(text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
 }
 
-function addBubble(text, who, pending, rowId) {
+// 답변자(아꼬 캐릭터) 아이콘은 이미지, 질문자(본인)는 간단한 사람 아이콘을
+// 코드로 직접 그린다(별도 이미지 파일 없이, 2026-12-08 사용자 요청).
+const AVATAR_ME_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
+
+function makeAvatar(who) {
+  if (who === "bot") {
+    const img = document.createElement("img");
+    img.className = "avatar";
+    img.src = "icons/bot-avatar.png";
+    img.alt = "";
+    return img;
+  }
+  const div = document.createElement("div");
+  div.className = "avatar me";
+  div.innerHTML = AVATAR_ME_SVG;
+  return div;
+}
+
+/** ISO 시각을 "14:23" 같은 작은 시계 표시로 바꾼다 — 아래 _소요시간_표시(⏱,
+ *  처리에 걸린 시간)와는 다른, "그 메시지가 실제로 오간 시각"이다
+ *  (2026-12-08 사용자 요청). */
+function _시각_표시(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${_두자리(d.getHours())}:${_두자리(d.getMinutes())}`;
+}
+
+function addBubble(text, who, pending, rowId, timeIso) {
+  const row = document.createElement("div");
+  row.className = "msg-row " + who;
+  if (who === "bot") row.appendChild(makeAvatar(who));
+
+  const col = document.createElement("div");
+  col.className = "msg-col " + who;
+  const timeEl = document.createElement("div");
+  timeEl.className = "msg-time";
+  timeEl.textContent = timeIso ? _시각_표시(timeIso) : "";
+  col.appendChild(timeEl);
+
   const div = document.createElement("div");
   div.className = "msg " + who + (pending ? " pending" : "");
   if (who === "bot") {
@@ -634,7 +697,11 @@ function addBubble(text, who, pending, rowId) {
     div.textContent = text;
   }
   if (rowId) div.dataset.rowId = rowId;
-  messagesEl.appendChild(div);
+  col.appendChild(div);
+  row.appendChild(col);
+
+  if (who === "me") row.appendChild(makeAvatar(who));
+  messagesEl.appendChild(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
 }
@@ -650,11 +717,12 @@ function _소요시간_표시(row) {
 }
 
 function renderRow(row) {
+  if (row.hidden_at) return; // 휴지통으로 숨긴 것 — 기록은 남지만 화면엔 안 그림
   if (!renderedIds.has(row.id)) {
     renderedIds.add(row.id);
-    addBubble(row.question_text, "me", false, row.id).dataset.kind = "question";
+    addBubble(row.question_text, "me", false, row.id, row.created_at).dataset.kind = "question";
     if (row.answer_text) {
-      addBubble(_소요시간_표시(row) + row.answer_text, "bot", false, row.id).dataset.kind = "answer";
+      addBubble(_소요시간_표시(row) + row.answer_text, "bot", false, row.id, row.answered_at || row.created_at).dataset.kind = "answer";
     } else {
       const el = addBubble("답변을 준비 중입니다…", "bot", true, row.id);
       el.dataset.kind = "pending-answer";
@@ -670,6 +738,10 @@ function renderRow(row) {
       pendingEl.innerHTML = _봇텍스트_렌더(_소요시간_표시(row) + row.answer_text);
       pendingEl.className = "msg bot";
       pendingEl.dataset.kind = "answer";
+      const timeEl = pendingEl.previousElementSibling;
+      if (timeEl && timeEl.classList.contains("msg-time")) {
+        timeEl.textContent = _시각_표시(row.answered_at || row.created_at);
+      }
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
   }
@@ -679,6 +751,7 @@ async function loadHistory() {
   // 매일 자정 기준으로 "오늘 것만" 불러온다 — 요금·이벤트처럼 내용이 바뀌는
   // 질문이 많아, 옛날 답을 다시 보고 지금도 맞는 줄 오해하는 걸 막기 위함
   // (데이터 자체는 지우지 않고 화면에만 안 보이게 함, 2026-12-07 확정).
+  // hidden_at이 있는 줄(휴지통으로 숨긴 것)도 같은 이유로 걸러낸다(2026-12-08 추가).
   const 오늘_자정 = new Date();
   오늘_자정.setHours(0, 0, 0, 0);
   const { data, error } = await sb
@@ -686,10 +759,22 @@ async function loadHistory() {
     .select("*")
     .eq("user_id", currentUserId)
     .gte("created_at", 오늘_자정.toISOString())
+    .is("hidden_at", null)
     .order("created_at", { ascending: true });
   if (error) { console.error(error); return; }
   data.forEach(renderRow);
 }
+
+/** 스크롤을 위로 올려 지난 대화를 보는 중이면 "맨 아래로" 버튼을 보여주고,
+ *  누르면 가장 최근 메시지로 내려간다(2026-12-08 사용자 요청). */
+function updateScrollBottomBtn() {
+  const 바닥까지_거리 = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+  scrollBottomBtn.classList.toggle("show", 바닥까지_거리 > 150);
+}
+messagesEl.addEventListener("scroll", updateScrollBottomBtn);
+scrollBottomBtn.addEventListener("click", () => {
+  messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
+});
 
 function renderPresence() {
   if (!presenceChannel) return;
