@@ -474,11 +474,11 @@ function 분류및응답(원문q){
   if(/단체|예약/.test(q)){
     const d = 날짜텍스트추출(q, today);
     if(d){
-      if(d < today) return '과거 날짜는 조회되지 않습니다.';
-      return 단체_날짜조회_렌더(d);
+      if(d < today) return {답:'과거 날짜는 조회되지 않습니다.', 분류:'단체'};
+      return {답: 단체_날짜조회_렌더(d), 분류:'단체'};
     }
     const ym = 월텍스트추출(q, today);
-    if(ym) return 단체_월요약_렌더(ym);
+    if(ym) return {답: 단체_월요약_렌더(ym), 분류:'단체'};
   }
 
   const 이름후보 = new Set();
@@ -498,17 +498,18 @@ function 분류및응답(원문q){
       }
     }
   }
-  if(이름후보.size>0) return 단체_이름검색_렌더([...이름후보]);
+  if(이름후보.size>0) return {답: 단체_이름검색_렌더([...이름후보]), 분류:'단체'};
 
   const qNoSpace = q.replace(/\s+/g,'');
   const 답블록들 = [];
+  const 분류들 = new Set();
   for(const item of PRICE_FAQ){
-    if(item.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) 답블록들.push(가격FAQ_렌더(item));
+    if(item.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
   }
   for(const ev of EVENTS){
-    if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) 답블록들.push(이벤트_렌더(ev));
+    if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(이벤트_렌더(ev)); 분류들.add('이벤트'); }
   }
-  if(답블록들.length===0 && /이벤트/.test(q)) 답블록들.push(전체이벤트현황_렌더());
+  if(답블록들.length===0 && /이벤트/.test(q)) { 답블록들.push(전체이벤트현황_렌더()); 분류들.add('이벤트'); }
 
   const 구분들 = [...new Set(PARTNER_DATA.map(p=>p.구분).filter(g=>g && g.length>=2))];
   const 업종매칭 = 구분들.find(g => q.includes(g) && 업종전용질문(g, q));
@@ -518,14 +519,14 @@ function 분류및응답(원문q){
   if(제휴후보.length===0 && !업종매칭){
     제휴후보 = PARTNER_DATA.filter(p => p.구분 && p.구분.length>=2 && q.includes(p.구분));
   }
-  if(제휴후보.length>0) 답블록들.push(제휴_렌더(제휴후보));
+  if(제휴후보.length>0) { 답블록들.push(제휴_렌더(제휴후보)); 분류들.add('제휴'); }
 
-  if(답블록들.length>0) return 답블록들.join('\n\n');
+  if(답블록들.length>0) return {답: 답블록들.join('\n\n'), 분류: [...분류들].join('+')};
 
   // 여기까지 와도 못 찾았으면 — 지금은 클로드에게 "일부는 알고 일부는 모른다"를
   // 나눠 넘기지 못한다(2026-12-07 기준 설계 한계, 다음에 보완). 질문 전체를
   // 그대로 questions 표에 올려 기존 방식대로 클로드가 처음부터 답한다.
-  return 미확인_메시지;
+  return {답: 미확인_메시지, 분류: null};
 }
 
 /** 사용자가 입력한 자유 형식 아이디를 가짜(실제로 메일이 가지 않는) 이메일로 바꾼다.
@@ -831,13 +832,15 @@ async function sendQuestion() {
   // 먼저 즉시조회로 찾아본다(단체현황·요금/이벤트·제휴) — 찾으면 그 자리에서 바로
   // 답까지 채워 올린다(클로드를 거치지 않음). 못 찾으면 기존처럼 질문만 올려
   // 사무실 PC의 클로드가 답하게 한다(이 분기는 그대로 유지).
-  let 답 = null;
-  try { 답 = 분류및응답(text); } catch (e) { console.error("즉시조회 오류", e); }
+  let 결과 = null;
+  try { 결과 = 분류및응답(text); } catch (e) { console.error("즉시조회 오류", e); }
   const 행 = { user_id: currentUserId, question_text: text };
-  if (답 && 답 !== 미확인_메시지) {
+  if (결과 && 결과.답 !== 미확인_메시지) {
     // answered_at은 일부러 안 넣는다 — 즉시조회는 "소요시간"이라 부를 만한 대기가
     // 없어서, 넣으면 네트워크 왕복 시간(1~3초)이 마치 걸린 시간인 것처럼 보임.
-    Object.assign(행, { answer_text: 답, status: "answered" });
+    // category는 "최근 30일 사용 현황" 집계용(2026-12-09 추가) — 즉시조회가 이미
+    // 어떤 유형인지 알고 있으므로 그대로 같이 저장한다.
+    Object.assign(행, { answer_text: 결과.답, status: "answered", category: 결과.분류 });
   }
   const { error } = await sb.from("questions").insert(행);
   if (error) { alert("전송 실패: " + error.message); }
