@@ -833,7 +833,10 @@ async function enterChat() {
   document.getElementById("account-id").textContent = 내이름;
   await loadHistory();
   loadReferenceData(); // 즉시조회용 — 기다리지 않고 시작(끝나기 전에 질문하면 그냥 클로드로 감)
-  setInterval(loadReferenceData, 5 * 60 * 1000); // 탭을 계속 켜둬도 5분마다 최신 자료로 갱신(2026-12-09 추가 — 탭을 오래 켜두면 업데이트 전 내용으로 계속 답하던 문제)
+  setInterval(loadReferenceData, 60 * 1000); // 탭을 계속 켜둬도 1분마다 최신 자료로 갱신(2026-12-09 추가 — 탭을 오래 켜두면 업데이트 전 내용으로 계속 답하던 문제. 비용이 드는 조회가 아니라 1분으로 둬도 부담 없음)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") loadReferenceData(); // 휴대폰은 화면이 꺼지거나 백그라운드로 가면 1분 타이머가 멈출 수 있어, 화면을 다시 켜거나 앱으로 돌아온 그 순간 바로 한 번 더 갱신(2026-12-09 추가)
+  });
   const { data: sessionData } = await sb.auth.getSession();
   subscribeRealtime(sessionData.session);
   subscribePresence(내이름);
