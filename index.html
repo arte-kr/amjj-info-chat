@@ -833,6 +833,7 @@ async function enterChat() {
   document.getElementById("account-id").textContent = 내이름;
   await loadHistory();
   loadReferenceData(); // 즉시조회용 — 기다리지 않고 시작(끝나기 전에 질문하면 그냥 클로드로 감)
+  setInterval(loadReferenceData, 5 * 60 * 1000); // 탭을 계속 켜둬도 5분마다 최신 자료로 갱신(2026-12-09 추가 — 탭을 오래 켜두면 업데이트 전 내용으로 계속 답하던 문제)
   const { data: sessionData } = await sb.auth.getSession();
   subscribeRealtime(sessionData.session);
   subscribePresence(내이름);
