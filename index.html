@@ -470,6 +470,10 @@ function 제휴_렌더(hits){
 function 분류및응답(원문q){
   const today = todayStr();
   const q = 동의어적용(원문q);
+  // "내년 경로할인"처럼 다른 연도를 묻는 질문은 키워드만 보고 즉시 답하면 올해 기준을
+  // 그대로 돌려줘 틀린 답이 된다(2026-12-09 발견 — 연령대 출생년도 구간은 매년 밀리는데
+  // 이 빠른 경로는 그 계산을 못 함). 이런 질문은 바로 답하지 않고 클로드에게 넘긴다.
+  const 연도관련 = /내년|작년|내후년|재작년/.test(q);
 
   if(/단체|예약/.test(q)){
     const d = 날짜텍스트추출(q, today);
@@ -503,23 +507,27 @@ function 분류및응답(원문q){
   const qNoSpace = q.replace(/\s+/g,'');
   const 답블록들 = [];
   const 분류들 = new Set();
-  for(const item of PRICE_FAQ){
-    if(item.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
+  if(!연도관련){
+    for(const item of PRICE_FAQ){
+      if(item.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
+    }
+    for(const ev of EVENTS){
+      if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(이벤트_렌더(ev)); 분류들.add('이벤트'); }
+    }
+    if(답블록들.length===0 && /이벤트/.test(q)) { 답블록들.push(전체이벤트현황_렌더()); 분류들.add('이벤트'); }
   }
-  for(const ev of EVENTS){
-    if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(이벤트_렌더(ev)); 분류들.add('이벤트'); }
-  }
-  if(답블록들.length===0 && /이벤트/.test(q)) { 답블록들.push(전체이벤트현황_렌더()); 분류들.add('이벤트'); }
 
-  const 구분들 = [...new Set(PARTNER_DATA.map(p=>p.구분).filter(g=>g && g.length>=2))];
-  const 업종매칭 = 구분들.find(g => q.includes(g) && 업종전용질문(g, q));
-  let 제휴후보 = 업종매칭
-    ? PARTNER_DATA.filter(p => p.구분 === 업종매칭)
-    : PARTNER_DATA.filter(p => p.업체명 && 업체명매칭(p.업체명, q));
-  if(제휴후보.length===0 && !업종매칭){
-    제휴후보 = PARTNER_DATA.filter(p => p.구분 && p.구분.length>=2 && q.includes(p.구분));
+  if(!연도관련){
+    const 구분들 = [...new Set(PARTNER_DATA.map(p=>p.구분).filter(g=>g && g.length>=2))];
+    const 업종매칭 = 구분들.find(g => q.includes(g) && 업종전용질문(g, q));
+    let 제휴후보 = 업종매칭
+      ? PARTNER_DATA.filter(p => p.구분 === 업종매칭)
+      : PARTNER_DATA.filter(p => p.업체명 && 업체명매칭(p.업체명, q));
+    if(제휴후보.length===0 && !업종매칭){
+      제휴후보 = PARTNER_DATA.filter(p => p.구분 && p.구분.length>=2 && q.includes(p.구분));
+    }
+    if(제휴후보.length>0) { 답블록들.push(제휴_렌더(제휴후보)); 분류들.add('제휴'); }
   }
-  if(제휴후보.length>0) { 답블록들.push(제휴_렌더(제휴후보)); 분류들.add('제휴'); }
 
   if(답블록들.length>0) return {답: 답블록들.join('\n\n'), 분류: [...분류들].join('+')};
 
