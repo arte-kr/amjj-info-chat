@@ -644,6 +644,7 @@ async function logout() {
   document.getElementById("account-bar").style.display = "none";
   document.getElementById("account-id").textContent = "";
   document.getElementById("presence-count").textContent = "현재 사용자 0명";
+  관리자 = false;
   authView.style.display = "flex";
   messagesEl.innerHTML = "";
   renderedIds.clear();
@@ -800,14 +801,22 @@ scrollBottomBtn.addEventListener("click", () => {
   messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
 });
 
+let 관리자 = false; // 로그인 계정의 app_metadata.role === "admin" (본인은 못 바꾸는 값, 2026-12-10)
+let 접속자 = [];
+
 function renderPresence() {
   if (!presenceChannel) return;
   const state = presenceChannel.presenceState();
   const names = Object.values(state).map((arr) => arr[0]?.name).filter(Boolean);
   const el = document.getElementById("presence-count");
-  el.textContent = `현재 사용자 ${names.length}명`;
-  el.title = names.join(", "); // 마우스 올리면 누가 접속해 있는지 보임
+  접속자 = names;
+  el.textContent = `현재 사용자 ${names.length}명` + (관리자 ? " ▾" : "");
+  el.style.cursor = 관리자 ? "pointer" : "";
 }
+// 관리자만 누르면 접속자 ID 목록을 본다(화면에서 가리는 수준 — 2026-12-10)
+document.getElementById("presence-count").addEventListener("click", () => {
+  if (관리자) alert(`현재 접속 ${접속자.length}명\n\n${접속자.join("\n")}`);
+});
 
 function subscribePresence(displayName) {
   presenceChannel = sb.channel("amjj-info-presence", {
@@ -839,6 +848,7 @@ async function enterChat() {
   authView.style.display = "none";
   chatView.style.display = "flex";
   document.getElementById("account-bar").style.display = "flex";
+  관리자 = data.user.app_metadata?.role === "admin";
   const 내이름 = emailToId(data.user.email);
   document.getElementById("account-id").textContent = 내이름;
   await loadHistory();
