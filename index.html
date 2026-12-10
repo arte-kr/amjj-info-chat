@@ -518,7 +518,9 @@ function 분류및응답(원문q){
     }
   }
   // "여행사" 한 단어는 이름 찾기가 아니라 전화응대의 여행사 안내를 묻는 것("○○여행사"와 비슷하다고 잡히던 것, 2026-12-10)
-  if(이름후보추출(q)==='여행사') 이름후보.clear();
+  // 다른 글자가 붙으면("여행사 여행", "제주 여행사") 여행사 이름이다.
+  const 여행사만 = 이름후보추출(q)==='여행사';
+  if(여행사만) 이름후보.clear();
   if(이름후보.size>0) return {답: 단체_이름검색_렌더([...이름후보]), 분류:'단체'};
 
   const qNoSpace = q.replace(/\s+/g,'');
@@ -526,7 +528,7 @@ function 분류및응답(원문q){
   const 분류들 = new Set();
   if(!연도관련){
     for(const item of PRICE_FAQ){
-      if(item.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
+      if(item.키워드.some(k=>(k!=='여행사' || 여행사만) && qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
     }
     for(const ev of EVENTS){
       if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(이벤트_렌더(ev)); 분류들.add('이벤트'); }
@@ -547,6 +549,8 @@ function 분류및응답(원문q){
   }
 
   if(답블록들.length>0) return {답: 답블록들.join('\n\n'), 분류: [...분류들].join('+')};
+  // 이름처럼 쓴 "○○여행사"인데 예약에서 못 찾은 경우 — 여행사 안내로 넘기지 않는다.
+  if(!여행사만 && /^[가-힣A-Za-z]{0,8}여행사[가-힣]{0,3}$/.test(이름후보추출(q))) return {답:'확인되지 않습니다.', 분류:'단체'};
 
   // 여기까지 와도 못 찾았으면 — 지금은 클로드에게 "일부는 알고 일부는 모른다"를
   // 나눠 넘기지 못한다(2026-12-07 기준 설계 한계, 다음에 보완). 질문 전체를
