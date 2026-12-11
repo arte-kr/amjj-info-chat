@@ -324,11 +324,15 @@ function 이름후보추출(q){
 }
 
 // ── 단체현황: 이름 검색 ──────────────────────────────────────────
-function 단체_이름검색_렌더(이름들){
+// 예약 답변은 오늘 이후만 보여 주고 그 기준을 밝힌다(2026-12-11 사용자 확정).
+const 예약기준 = () => `※ ${todayStr()}(오늘) 이후 예약 기준`;
+const 예약없음 = 이름 => `'${이름}'의 예약은 ${todayStr()}(오늘) 이후에 없습니다.`;
+const 곳수머리 = (종류, w, n) => `*'${w}'가 들어간 ${종류} 중 예약이 있는 곳은 ${n}곳입니다.*`;
+function 단체_이름검색_렌더(이름들, 머리){
   const today = todayStr();
   const matches = GROUP_DATA.filter(r => r.날짜 >= today &&
     이름들.some(n => (r.단체명 && r.단체명===n) || (r.여행사 && r.여행사===n)));
-  if(matches.length===0) return '확인되지 않습니다.';
+  if(matches.length===0) return 예약없음(이름들.join("', '"));
   matches.sort((a,b)=> a.날짜===b.날짜 ? a.시간.localeCompare(b.시간) : a.날짜.localeCompare(b.날짜));
   const 블록들 = [];
   for(const r of matches){
@@ -343,7 +347,7 @@ function 단체_이름검색_렌더(이름들){
       `• 특이사항 : ${r.특이사항||''}`
     );
   }
-  return 블록들.join('\n\n');
+  return [머리, 예약기준()].filter(Boolean).join('\n') + '\n\n' + 블록들.join('\n\n');
 }
 
 // ── 단체현황: "여행사"가 든 질문 (2026-12-10 사용자 확정) ──────────
@@ -362,13 +366,18 @@ function 전체여행사(){
 }
 function 여행사_이름조회(말){
   const 속이름 = n => n.replace(/여행사|\s/g,'');
-  // 곳수는 지난 예약만 있는 여행사까지 센다(2026-12-11 사용자 확정). 보여 주는 예약은 오늘 이후만.
-  let 곳 = 전체여행사().filter(n=>말.every(w=>속이름(n).includes(w)));
+  const 맞는 = n => 말.every(w=>속이름(n).includes(w));
+  let 곳 = 앞예약이름('여행사').filter(맞는);
   const 똑같은 = 곳.filter(n=>속이름(n)===말.join(''));
   if(똑같은.length) 곳 = 똑같은;
-  if(곳.length===0) return null;
-  if(곳.length<3) return 단체_이름검색_렌더(곳);
-  return [`*'${말.join(' ')}'가 들어간 여행사가 ${곳.length}곳입니다.*`, ...곳.sort().map(n=>`• ${n}`),
+  const w = 말.join(' ');
+  if(곳.length===0){
+    const 지난 = 전체여행사().filter(맞는); // 예약이 지난 곳뿐이면 그렇다고 알린다
+    return 지난.length ? 예약없음(지난.length===1 ? 지난[0] : w) : null;
+  }
+  const 머리 = 똑같은.length ? '' : 곳수머리('여행사', w, 곳.length);
+  if(곳.length<3) return 단체_이름검색_렌더(곳, 머리);
+  return [머리, 예약기준(), ...곳.sort().map(n=>`• ${n}`),
     '', '여행사 이름을 정확히 입력해 다시 질문해 주세요.'].join('\n');
 }
 
@@ -512,15 +521,20 @@ function 앞예약이름(칸){
 function 이름찾기(종류, w){
   const k = 붙임(w);
   if(종류==='제휴처') return PARTNER_DATA.filter(p=>p.업체명 && 제휴중(p) && 붙임(p.업체명).includes(k));
-  if(종류==='여행사명') return 전체여행사().filter(n=>붙임(n).replace(/여행사/g,'').includes(k));
+  if(종류==='여행사명') return 앞예약이름('여행사').filter(n=>붙임(n).replace(/여행사/g,'').includes(k));
   return 앞예약이름('단체명').filter(n=>붙임(n).includes(k));
 }
 // 1~2곳은 내용을 바로, 3곳 이상은 이름만 보여 주고 다시 묻게 한다.
 function 찾은것_답(종류, w, hits){
-  if(hits.length<3) return 종류==='제휴처' ? 제휴_렌더(hits) : 단체_이름검색_렌더(hits);
-  const 이름들 = (종류==='제휴처' ? hits.map(p=>p.업체명) : [...hits]).sort();
-  const 부름 = {'제휴처':'제휴처','여행사명':'여행사','단체명':'단체'}[종류];
-  return [`*'${w}'가 들어간 ${부름}가 ${이름들.length}곳입니다.*`, ...이름들.map(n=>`• ${n}`),
+  if(종류==='제휴처'){
+    if(hits.length<3) return 제휴_렌더(hits);
+    return [`*'${w}'가 들어간 제휴처가 ${hits.length}곳입니다.*`, ...hits.map(p=>p.업체명).sort().map(n=>`• ${n}`),
+      '', '정확한 이름을 입력해 다시 질문해 주세요.'].join('\n');
+  }
+  const 부름 = 종류==='여행사명' ? '여행사' : '단체';
+  const 머리 = hits.every(n=>붙임(n)===붙임(w)) ? '' : 곳수머리(부름, w, hits.length);
+  if(hits.length<3) return 단체_이름검색_렌더(hits, 머리);
+  return [머리, 예약기준(), ...[...hits].sort().map(n=>`• ${n}`),
     '', '정확한 이름을 입력해 다시 질문해 주세요.'].join('\n');
 }
 
@@ -544,7 +558,8 @@ function 버튼_분류(q){
     if(안내낱말인가(w)) return null;
     const 종류 = 지정[2].startsWith('제휴') ? '제휴처' : '단체명';
     const hits = 이름찾기(종류, w);
-    return hits.length ? {답: 찾은것_답(종류, w, hits), 분류: 종류==='제휴처' ? '제휴' : '단체'} : null;
+    if(hits.length) return {답: 찾은것_답(종류, w, hits), 분류: 종류==='제휴처' ? '제휴' : '단체'};
+    return 종류==='단체명' && GROUP_DATA.some(r=>r.단체명 && 붙임(r.단체명).includes(붙임(w))) ? {답: 예약없음(w), 분류:'단체'} : null;
   }
 
   // 한 낱말만 넓게 물은 경우("제주") — 정확한 이름·제휴 분류·안내 낱말은 기존 방식
