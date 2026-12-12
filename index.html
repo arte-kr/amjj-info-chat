@@ -1003,7 +1003,7 @@ async function sendQuestion() {
     // 없어서, 넣으면 네트워크 왕복 시간(1~3초)이 마치 걸린 시간인 것처럼 보임.
     // category는 "최근 30일 사용 현황" 집계용(2026-12-09 추가) — 즉시조회가 이미
     // 어떤 유형인지 알고 있으므로 그대로 같이 저장한다.
-    Object.assign(행, { answer_text: 결과.답, status: "answered", category: 결과.분류 });
+    Object.assign(행, { answer_text: 결과.답, status: "answered", category: 결과.분류, handled_by: "instant" });
   }
   const { error } = await sb.from("questions").insert(행);
   if (error) { alert("전송 실패: " + error.message); }
