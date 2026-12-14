@@ -238,6 +238,35 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// 새 버전 자동 반영(2026-12-14) — 화면을 계속 켜 둔 사람도 배포 후 1분 안에 새 화면으로 바뀐다.
+// 입력 중이거나 답을 기다리는 중이면 끊지 않고 작은 안내만 띄운다(대화 기록은 서버에 있어 새로고침해도 그대로).
+let _화면지문 = null;
+async function 화면지문() {
+  const t = await (await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" })).text();
+  let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0;
+  return `${t.length}:${x}`;
+}
+async function 새버전확인() {
+  try {
+    const 지금 = await 화면지문();
+    if (_화면지문 === null) { _화면지문 = 지금; return; }
+    if (지금 === _화면지문) return;
+    const 쓰는중 = (document.getElementById("q-text")?.value || "").trim() || pendingTimers.size > 0
+      || !document.getElementById("intro-editor").hidden;
+    if (!쓰는중) { location.reload(); return; }
+    if (!document.getElementById("new-ver")) {
+      const b = document.createElement("div");
+      b.id = "new-ver"; b.textContent = "새 버전이 있습니다. 눌러서 새로고침";
+      b.style.cssText = "position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:16px;font-size:12px;z-index:60;cursor:pointer";
+      b.onclick = () => location.reload();
+      document.body.appendChild(b);
+    }
+  } catch (e) { /* 네트워크가 잠깐 끊겨도 조용히 다음에 다시 확인 */ }
+}
+새버전확인();
+setInterval(새버전확인, 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") 새버전확인(); });
+
 const 이름_제외 = new Set(["일반", "일반단체", "성인단체", "-", ""]);
 
 // 실제 질문에서 놓친 오타·표현을 찾을 때마다 여기에 한 줄만 추가하면 된다
