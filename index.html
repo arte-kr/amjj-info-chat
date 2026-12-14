@@ -90,6 +90,7 @@
     display:flex; align-items:center; justify-content:center; color:#fff; background:#000;
   }
   #btn-mic.listening{background:var(--danger);}
+  .pimg{display:block;max-width:100%;max-height:340px;border-radius:8px;margin-top:6px}
   .pick{margin:6px 6px 0 0; padding:7px 13px; border-radius:16px; border:1px solid #c9c9c9; background:#fff; color:inherit; font:inherit; font-size:13px; cursor:pointer;}
 </style>
 </head>
@@ -499,6 +500,8 @@ function 제휴_렌더(hits){
     if(p.주소) 줄들.push(`• 주소: ${p.주소}`);
     const 종료 = /-\s*(\d{2})\.(\d{1,2})\.(\d{1,2})\s*$/.exec(p.기간||'');
     if(종료) 줄들.push(`• 제휴 종료일: 20${종료[1]}-${String(종료[2]).padStart(2,'0')}-${String(종료[3]).padStart(2,'0')}`);
+    // 한두 곳을 짚어 물은 경우에만 사진을 바로 보여 준다(분류 목록처럼 여러 곳이면 너무 길어져 생략)
+    if(유효.length<=2) for(const u of (p.사진||[]).slice(0,3)) 줄들.push(`[[사진|${u}]]`);
     블록들.push(줄들.join('\n'));
   }
   return 블록들.join('\n\n');
@@ -819,6 +822,7 @@ function _html이스케이프(s) {
  *  이스케이프해서 안전하게 처리한다(innerHTML에 그대로 꽂지 않음). */
 function _봇텍스트_렌더(text) {
   return _html이스케이프(text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")
+    .replace(/\[\[사진\|(https:\/\/[^\]"\s]+)\]\]/g, '<a href="$1" target="_blank" rel="noopener"><img class="pimg" src="$1" loading="lazy" alt="제휴업체 사진"></a>')
     .replace(/\[\[([^\]|"]+)\|([^\]"]+)\]\]/g, '<button type="button" class="pick" data-q="$2">$1</button>');
 }
 
