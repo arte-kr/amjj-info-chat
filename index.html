@@ -592,14 +592,7 @@ function 제휴_목록_답(hits, 제목){
   if(유효.length<3) return 제휴_렌더(hits);
   const 이름들 = [...new Set(유효.map(p=>p.업체명.replace(/\s+/g,' ').trim()))].sort((a,b)=>a.localeCompare(b,'ko'));
   const 버튼 = n => /[\[\]|"]/.test(n) ? `• ${n}` : `[[${n}|${n}]]`;
-  // 가나다 초성별로 한 줄씩(ㄱ → ㄴ → ㄷ …), 영문·숫자로 시작하면 마지막 줄(2026-12-14 사용자 확정)
-  const 초성표 = 'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ';
-  const 초성 = n => { const c=n.charCodeAt(0); return (c>=0xAC00 && c<=0xD7A3) ? 초성표[Math.floor((c-0xAC00)/588)] : '영문·숫자'; };
-  const 묶음 = new Map();
-  for(const n of 이름들) { const k=초성(n); if(!묶음.has(k)) 묶음.set(k,[]); 묶음.get(k).push(n); }
-  const 순서 = [...묶음.keys()].sort((a,b)=> a==='영문·숫자' ? 1 : b==='영문·숫자' ? -1 : a.localeCompare(b,'ko'));
-  const 줄들 = 순서.map(k=>`*${k}*  ${묶음.get(k).map(버튼).join(' ')}`);
-  return [`*[${제목} - ${이름들.length}곳]*`, '업체 이름을 누르면 내용을 보여 드립니다.', ...줄들].join('\n');
+  return [`*[${제목} - ${이름들.length}곳]*`, '업체 이름을 누르면 내용을 보여 드립니다.', 이름들.map(버튼).join(' ')].join('\n');
 }
 
 // ── 선택 버튼 (2026-12-11 사용자 확정) ──────────────────────────
