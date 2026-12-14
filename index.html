@@ -434,6 +434,7 @@ function 가격FAQ_렌더(item){
       줄들.push(`• ${머리} ${혜택줄들.join(', ')}`);
     }
   }
+  for(const u of (item.사진||[]).slice(0,3)) 줄들.push(`[[사진|${u}]]`);
   return 줄들.join('\n');
 }
 function 이벤트_렌더(ev){
