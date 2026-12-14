@@ -669,7 +669,7 @@ function 버튼_분류(q){
   // 한 낱말만 넓게 물은 경우("제주") — 정확한 이름·제휴 분류·안내 낱말은 기존 방식
   const w = 말;
   if(w.length<2 || /\s/.test(w) || 안내낱말인가(w) || PARTNER_DATA.some(p=>p.구분===w)) return null;
-  const 정확 = PARTNER_DATA.some(p=>p.업체명 && 붙임(p.업체명)===붙임(w)) ||
+  const 정확 = PARTNER_DATA.some(p=>p.업체명 && 붙임(동의어적용(p.업체명))===붙임(w)) ||
     GROUP_DATA.some(r=>r.단체명===w || r.여행사===w);
   if(정확) return null;
   const 걸림 = ['제휴처','여행사명','단체명'].map(종류=>[종류, 이름찾기(종류, w)]).filter(([,h])=>h.length);
@@ -775,7 +775,13 @@ function 분류및응답(원문q){
     }
     let 제휴후보 = 업종매칭
       ? PARTNER_DATA.filter(p => p.구분 === 업종매칭)
-      : PARTNER_DATA.filter(p => p.업체명 && [p.업체명, ...(p.별칭||[])].some(n=>업체명매칭(n, q)));
+      : PARTNER_DATA.filter(p => p.업체명 && [p.업체명, ...(p.별칭||[])].some(n=>업체명매칭(동의어적용(n), q)));
+    // 업체 이름을 그대로 말한 경우(이름 버튼 포함)는 그 업체만 — 이름이 다른 업체 이름에 포함돼도 같이 나오지 않게(2026-12-14)
+    // 질문은 오타 바꾸기를 거쳤으므로 자료 쪽 이름도 같이 바꿔 비교한다("제주렌트카" 버튼이 렌터카 전체로 나오던 원인)
+    if(!업종매칭){
+      const 정확한곳 = PARTNER_DATA.filter(p => p.업체명 && [p.업체명, ...(p.별칭||[])].some(n=>붙임(동의어적용(n))===붙임(q)));
+      if(정확한곳.length) 제휴후보 = 정확한곳;
+    }
     // "나우다 고"처럼 더 긴 이름을 정확히 말했으면, 그 이름 안에 들어 있는 짧은 이름("나우다")은 뺀다
     if(!업종매칭 && 제휴후보.length>1){
       const 정규 = s=>s.replace(/[^0-9a-z가-힣]/gi,'').toLowerCase();
