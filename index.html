@@ -646,9 +646,12 @@ function 분류및응답(원문q){
   const 답블록들 = [];
   const 분류들 = new Set();
   if(!연도관련){
-    for(const item of PRICE_FAQ){
-      if(item.키워드.some(k=>(k!=='여행사' || 여행사만) && qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
-    }
+    let FAQ걸림 = PRICE_FAQ.filter(item=>item.키워드.some(k=>(k!=='여행사' || 여행사만) && qNoSpace.includes(k.replace(/\s+/g,''))));
+    // "LS컴퍼니 초대권"처럼 항목 이름을 정확히 말하면 그 항목만, "LS컴퍼니"·"초대권"처럼 넓게 말하면 걸린 것 전부
+    // (이름이 6글자 이상인 항목만 이렇게 좁힌다 — "성인 요금" 같은 짧은 이름은 기존대로).
+    const FAQ정확 = FAQ걸림.filter(item=>{ const t=(item.제목||'').replace(/\s+/g,''); return t.length>=6 && qNoSpace.includes(t); });
+    if(FAQ정확.length>0) FAQ걸림 = FAQ정확;
+    for(const item of FAQ걸림){ 답블록들.push(가격FAQ_렌더(item)); 분류들.add('요금표'); }
     for(const ev of EVENTS){
       if(ev.키워드.some(k=>qNoSpace.includes(k.replace(/\s+/g,'')))) { 답블록들.push(이벤트_렌더(ev)); 분류들.add('이벤트'); }
     }
