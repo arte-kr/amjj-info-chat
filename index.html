@@ -676,6 +676,12 @@ function 분류및응답(원문q){
     let 제휴후보 = 업종매칭
       ? PARTNER_DATA.filter(p => p.구분 === 업종매칭)
       : PARTNER_DATA.filter(p => p.업체명 && [p.업체명, ...(p.별칭||[])].some(n=>업체명매칭(n, q)));
+    // "나우다 고"처럼 더 긴 이름을 정확히 말했으면, 그 이름 안에 들어 있는 짧은 이름("나우다")은 뺀다
+    if(!업종매칭 && 제휴후보.length>1){
+      const 정규 = s=>s.replace(/[^0-9a-z가-힣]/gi,'').toLowerCase();
+      const 질문정규 = 정규(q);
+      제휴후보 = 제휴후보.filter(h=>!제휴후보.some(g=>g!==h && 정규(g.업체명).length>정규(h.업체명).length && 정규(g.업체명).includes(정규(h.업체명)) && 질문정규.includes(정규(g.업체명))));
+    }
     if(제휴후보.length===0 && !업종매칭){
       제휴후보 = PARTNER_DATA.filter(p => p.구분 && p.구분.length>=2 && q.includes(p.구분));
     }
