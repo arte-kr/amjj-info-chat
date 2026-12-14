@@ -526,7 +526,7 @@ function 앞예약이름(칸){
 }
 function 이름찾기(종류, w){
   const k = 붙임(w);
-  if(종류==='제휴처') return PARTNER_DATA.filter(p=>p.업체명 && 제휴중(p) && 붙임(p.업체명).includes(k));
+  if(종류==='제휴처') return PARTNER_DATA.filter(p=>p.업체명 && 제휴중(p) && [p.업체명, ...(p.별칭||[])].some(n=>붙임(n).includes(k)));
   if(종류==='여행사명') return 앞예약이름('여행사').filter(n=>붙임(n).replace(/여행사/g,'').includes(k));
   return 앞예약이름('단체명').filter(n=>붙임(n).includes(k));
 }
@@ -675,7 +675,7 @@ function 분류및응답(원문q){
     }
     let 제휴후보 = 업종매칭
       ? PARTNER_DATA.filter(p => p.구분 === 업종매칭)
-      : PARTNER_DATA.filter(p => p.업체명 && 업체명매칭(p.업체명, q));
+      : PARTNER_DATA.filter(p => p.업체명 && [p.업체명, ...(p.별칭||[])].some(n=>업체명매칭(n, q)));
     if(제휴후보.length===0 && !업종매칭){
       제휴후보 = PARTNER_DATA.filter(p => p.구분 && p.구분.length>=2 && q.includes(p.구분));
     }
