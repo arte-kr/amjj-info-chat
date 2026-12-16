@@ -308,7 +308,8 @@ function block(lines){
 // ── 날짜 텍스트 인식(제한적) — 아래 패턴들만 잡는다. 이 목록을 벗어난
 // 표현(예: 완전히 다른 구분자, 영문 월 이름 등)은 여전히 인식 못 한다 ──
 function 날짜텍스트추출(q, todayISO){
-  const [ty] = todayISO.split('-').map(Number);
+  const [ty, tm] = todayISO.split('-').map(Number);
+  const 연도 = 월 => 월 < tm ? ty + 1 : ty; // 연도 없이 말한 앞 달은 내년(월만 말할 때와 같은 기준)
   if(/오늘/.test(q)) return todayISO;
   if(/내일/.test(q)){
     const d = new Date(todayISO); d.setDate(d.getDate()+1);
@@ -347,11 +348,11 @@ function 날짜텍스트추출(q, todayISO){
 
   // 12월 7일 / 12월7일 (연도 없음 → 기준일의 연도로 간주)
   m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(q);
-  if(m && (r = toISO(ty, +m[1], +m[2]))) return r;
+  if(m && (r = toISO(연도(+m[1]), +m[1], +m[2]))) return r;
 
   // 12/7, 12.7, 12-7 (연도 없음, 2자리 이하 두 묶음, 월-일 순서만)
   m = new RegExp(`(?<!\\d)(\\d{1,2})${SEP}(\\d{1,2})(?!\\d)`).exec(q);
-  if(m && (r = toISO(ty, +m[1], +m[2]))) return r;
+  if(m && (r = toISO(연도(+m[1]), +m[1], +m[2]))) return r;
 
   // "금요일 단체"·"18일 단체" — 오늘을 포함해 가장 가까운 날(2026-12-16). "다음주 금요일"은 다음 주의 그 요일.
   // 요금·할인 질문("월요일 단체할인")과 기간 표현("7일 전")은 날짜로 보지 않는다.
