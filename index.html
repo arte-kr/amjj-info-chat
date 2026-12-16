@@ -751,7 +751,7 @@ function 분류및응답(원문q){
   const 답블록들 = [];
   const 분류들 = new Set();
   if(!연도관련){
-    let FAQ걸림 = PRICE_FAQ.filter(item=>item.키워드.some(k=>(k!=='여행사' || 여행사만) && qNoSpace.includes(k.replace(/\s+/g,''))));
+    let FAQ걸림 = PRICE_FAQ.filter(item=>item.키워드.some(k=>(k!=='여행사' || 여행사만) && (k==='영업' ? qNoSpace.replace(/영업시간/g,'') : qNoSpace).includes(k.replace(/\s+/g,''))));
     // "LS컴퍼니 초대권"처럼 항목 이름을 정확히 말하면 그 항목만, "LS컴퍼니"·"초대권"처럼 넓게 말하면 걸린 것 전부
     // (이름이 6글자 이상인 항목만 이렇게 좁힌다 — "성인 요금" 같은 짧은 이름은 기존대로).
     const FAQ정확 = FAQ걸림.filter(item=>{ const t=(item.제목||'').replace(/\s+/g,''); return t.length>=6 && qNoSpace.includes(t); });
@@ -804,6 +804,25 @@ function 분류및응답(원문q){
   // 나눠 넘기지 못한다(2026-12-07 기준 설계 한계, 다음에 보완). 질문 전체를
   // 그대로 questions 표에 올려 기존 방식대로 클로드가 처음부터 답한다.
   return {답: 미확인_메시지, 분류: null};
+}
+
+// 화면에 올릴 최종 답(2026-12-16부터 AI 답변 없음). 못 찾으면 안내 멘트를 답으로 하고 '미등록'으로
+// 저장해 아꼬가 다음 날 아침에 모아 보고한다. "A 및 B"에서 한쪽만 알면 아는 쪽은 답하고 모르는 쪽에 멘트를 붙인다.
+const 미등록_문구 = '아직 등록하지 않은 질문입니다.\n최대한 빠른 시일 안에 확인 후 등록하겠습니다.';
+function 즉답(text){
+  if(!PRICE_FAQ.length) return {답:'지금은 서버의 문제로 자료를 불러오지 못했습니다. 잠시 후 다시 질문해주세요.', 분류:null};
+  const 모름 = r => r.답===미확인_메시지 || r.답.startsWith('자료에 확인되지 않는 내용입니다');
+  let r;
+  try { r = 분류및응답(text); } catch (e) { console.error("즉시조회 오류", e); return {답: 미등록_문구, 분류:'미등록'}; }
+  if(모름(r)) return {답: 미등록_문구, 분류:'미등록'};
+  const 말들 = text.split(/\s+(?:및|그리고)\s+/);
+  if(말들.length>1){
+    const 답들 = 말들.map(분류및응답);
+    const 모르는말 = 말들.filter((_, i)=>모름(답들[i]));
+    if(모르는말.length && 모르는말.length<말들.length)
+      return {답: [...답들.filter(x=>!모름(x)).map(x=>x.답), ...모르는말.map(w=>`※ ${w}\n${미등록_문구}`)].join('\n\n'), 분류:'미등록'};
+  }
+  return r;
 }
 
 /** 사용자가 입력한 자유 형식 아이디를 가짜(실제로 메일이 가지 않는) 이메일로 바꾼다.
@@ -1122,19 +1141,11 @@ async function sendQuestion() {
   const text = qText.value.trim();
   if (!text || !currentUserId) return;
   qText.value = "";
-  // 먼저 즉시조회로 찾아본다(단체현황·요금/이벤트·제휴) — 찾으면 그 자리에서 바로
-  // 답까지 채워 올린다(클로드를 거치지 않음). 못 찾으면 기존처럼 질문만 올려
-  // 사무실 PC의 클로드가 답하게 한다(이 분기는 그대로 유지).
-  let 결과 = null;
-  try { 결과 = 분류및응답(text); } catch (e) { console.error("즉시조회 오류", e); }
-  const 행 = { user_id: currentUserId, question_text: text };
-  if (결과 && 결과.답 !== 미확인_메시지) {
-    // answered_at은 일부러 안 넣는다 — 즉시조회는 "소요시간"이라 부를 만한 대기가
-    // 없어서, 넣으면 네트워크 왕복 시간(1~3초)이 마치 걸린 시간인 것처럼 보임.
-    // category는 "최근 30일 사용 현황" 집계용(2026-12-09 추가) — 즉시조회가 이미
-    // 어떤 유형인지 알고 있으므로 그대로 같이 저장한다.
-    Object.assign(행, { answer_text: 결과.답, status: "answered", category: 결과.분류, handled_by: "instant" });
-  }
+  // AI로 넘기지 않는다 — 찾으면 그 답, 못 찾으면 안내 멘트까지 채워서 올린다(2026-12-16 사용자 확정).
+  // answered_at은 일부러 안 넣는다(대기 시간이 없어 소요시간으로 보이면 안 됨).
+  const 결과 = 즉답(text);
+  const 행 = { user_id: currentUserId, question_text: text, answer_text: 결과.답, status: "answered", category: 결과.분류 };
+  if (결과.분류 !== '미등록') 행.handled_by = "instant";
   const { error } = await sb.from("questions").insert(행);
   if (error) { alert("전송 실패: " + error.message); }
 }
