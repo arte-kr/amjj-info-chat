@@ -205,13 +205,15 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
  * 표에 올려 사무실 PC의 클로드가 답한다 — 그 경로는 그대로 유지된다.
  * (2026-12-07, 테스트 파일 chat_test.html에서 실제로 검증한 로직 그대로)
  * ============================================================ */
-let GROUP_DATA = [], PARTNER_DATA = [], PRICE_FAQ = [], EVENTS = [];
+let GROUP_DATA = [], PARTNER_DATA = [], PRICE_FAQ = [], EVENTS = [], 등록답변 = [];
 
 async function loadReferenceData() {
   const { data, error } = await sb.from("reference_data").select("key,data");
   if (error) { console.error("reference_data 읽기 실패", error); return; }
   loadIntro();
+  등록답변 = [];
   for (const row of data) {
+    if (row.key === "custom_answers") 등록답변 = row.data;
     if (row.key === "group_bookings") GROUP_DATA = row.data;
     if (row.key === "partners") PARTNER_DATA = row.data;
     if (row.key === "price_info") { PRICE_FAQ = row.data.price_faq; EVENTS = row.data.events; }
@@ -809,20 +811,38 @@ function 분류및응답(원문q){
 // 화면에 올릴 최종 답(2026-12-16부터 AI 답변 없음). 못 찾으면 안내 멘트를 답으로 하고 '미등록'으로
 // 저장해 아꼬가 다음 날 아침에 모아 보고한다. "A 및 B"에서 한쪽만 알면 아는 쪽은 답하고 모르는 쪽에 멘트를 붙인다.
 const 미등록_문구 = '아직 등록하지 않은 질문입니다.\n최대한 빠른 시일 안에 확인 후 등록하겠습니다.';
+// Pil님이 슬랙(아꼬)에서 등록한 답·연결. 질문에 낱말이 들어 있으면 기본 조회보다 먼저, 여러 개면 가장 긴 낱말.
+function 등록찾기(text){
+  const 정리 = x => x.replace(/[\s?!.,~]/g,'').toLowerCase();
+  const s = 정리(text);
+  let 맞음 = null, 길이 = 0;
+  for(const e of 등록답변) for(const k of e.키워드){
+    const n = 정리(k);
+    if(n.length > 길이 && s.includes(n)){ 맞음 = e; 길이 = n.length; }
+  }
+  return 맞음;
+}
+function 찾기(text){
+  const e = 등록찾기(text);
+  if(!e) return 분류및응답(text);
+  return e.답 ? {답: e.답, 분류: '등록답변'} : 분류및응답(e.연결);
+}
 function 즉답(text){
   if(!PRICE_FAQ.length) return {답:'지금은 서버의 문제로 자료를 불러오지 못했습니다. 잠시 후 다시 질문해주세요.', 분류:null};
   const 모름 = r => r.답===미확인_메시지 || r.답.startsWith('자료에 확인되지 않는 내용입니다');
-  let r;
-  try { r = 분류및응답(text); } catch (e) { console.error("즉시조회 오류", e); return {답: 미등록_문구, 분류:'미등록'}; }
-  if(모름(r)) return {답: 미등록_문구, 분류:'미등록'};
-  const 말들 = text.split(/\s+(?:및|그리고)\s+/);
-  if(말들.length>1){
-    const 답들 = 말들.map(분류및응답);
-    const 모르는말 = 말들.filter((_, i)=>모름(답들[i]));
-    if(모르는말.length && 모르는말.length<말들.length)
-      return {답: [...답들.filter(x=>!모름(x)).map(x=>x.답), ...모르는말.map(w=>`※ ${w}\n${미등록_문구}`)].join('\n\n'), 분류:'미등록'};
-  }
-  return r;
+  try {
+    const 말들 = text.split(/\s+(?:및|그리고)\s+/);
+    if(말들.length>1){
+      const 답들 = 말들.map(찾기);
+      const 모르는말 = 말들.filter((_, i)=>모름(답들[i]));
+      if(모르는말.length && 모르는말.length<말들.length)
+        return {답: [...답들.filter(x=>!모름(x)).map(x=>x.답), ...모르는말.map(w=>`※ ${w}\n${미등록_문구}`)].join('\n\n'), 분류:'미등록'};
+      if(!모르는말.length && 말들.some(등록찾기))
+        return {답: [...new Set(답들.map(x=>x.답))].join('\n\n'), 분류:'등록답변'};
+    }
+    const r = 찾기(text);
+    return 모름(r) ? {답: 미등록_문구, 분류:'미등록'} : r;
+  } catch (e) { console.error("즉시조회 오류", e); return {답: 미등록_문구, 분류:'미등록'}; }
 }
 
 /** 사용자가 입력한 자유 형식 아이디를 가짜(실제로 메일이 가지 않는) 이메일로 바꾼다.
