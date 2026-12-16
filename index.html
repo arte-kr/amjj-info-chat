@@ -353,6 +353,20 @@ function 날짜텍스트추출(q, todayISO){
   m = new RegExp(`(?<!\\d)(\\d{1,2})${SEP}(\\d{1,2})(?!\\d)`).exec(q);
   if(m && (r = toISO(ty, +m[1], +m[2]))) return r;
 
+  // "금요일 단체"·"18일 단체" — 오늘을 포함해 가장 가까운 날(2026-12-16). "다음주 금요일"은 다음 주의 그 요일.
+  // 요금·할인 질문("월요일 단체할인")과 기간 표현("7일 전")은 날짜로 보지 않는다.
+  if(/할인|요금|가격/.test(q)) return null;
+  const [y0, m0, d0] = todayISO.split('-').map(Number);
+  const 일후 = n => new Date(Date.UTC(y0, m0-1, d0+n)).toISOString().slice(0,10);
+  m = /([월화수목금토일])(?:요일|욜)/.exec(q);
+  if(m){
+    const 오늘요일 = new Date(Date.UTC(y0, m0-1, d0)).getUTCDay(), 요일 = '일월화수목금토'.indexOf(m[1]);
+    return 일후(/다음\s*주/.test(q) ? 7 - (오늘요일+6)%7 + (요일+6)%7 : (요일 - 오늘요일 + 7) % 7);
+  }
+  m = /(?<![\d월])(\d{1,2})\s*일(?!\s*(?:이내|이상|이하|전|후|뒤|간|동안|치|째))/.exec(q);
+  if(m && +m[1]>=1 && +m[1]<=31)
+    for(let n=0; n<62; n++) if(+일후(n).slice(8) === +m[1]) return 일후(n);
+
   return null;
 }
 
